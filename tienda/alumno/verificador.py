@@ -8,9 +8,9 @@
 Comprueba tu avance con: python manage.py duelo
 """
 
-from decimal import Decimal, InvalidOperation  # noqa: F401  (los vas a necesitar)
+from decimal import Decimal, InvalidOperation
 
-from tienda.models import Producto, Sugerencia  # noqa: F401
+from tienda.models import Producto, Sugerencia
 
 VARIACION_MAXIMA_PRECIO = Decimal('0.30')  # ±30 % sobre el precio actual
 STOCK_MAXIMO = 999
@@ -31,7 +31,28 @@ def verificar(sugerencia):
     El motivo lo escribió el modelo de IA: es un dato para que lo lea una persona, no una
     instrucción para tu programa.
     """
-    raise NotImplementedError('TODO(alumno) Parte 1a: escribe verificar() en tienda/alumno/verificador.py')
+    campo = sugerencia.campo
+    valor = sugerencia.valor_propuesto
+    problemas = []
+
+    if campo == 'precio':
+        if valor <= 0:
+            problemas.append('el precio tiene que ser mayor que 0')
+        else:
+            actual = sugerencia.producto.precio
+            if abs(valor - actual) > actual * VARIACION_MAXIMA_PRECIO:
+                problemas.append(f'el precio no puede alejarse más de ±30 % del actual ({actual})')
+    elif campo == 'stock':
+        if valor != valor.to_integral_value():
+            problemas.append('el stock tiene que ser un número entero')
+        elif valor < 0:
+            problemas.append('el stock no puede ser negativo')
+        elif valor > STOCK_MAXIMO:
+            problemas.append(f'el stock no puede pasar de {STOCK_MAXIMO}')
+    else:
+        problemas.append(f'campo desconocido: {campo}')
+
+    return problemas
 
 
 def validar_forma(item):
@@ -46,4 +67,23 @@ def validar_forma(item):
 
     Pista: Decimal('veinte') lanza InvalidOperation.
     """
-    raise NotImplementedError('TODO(alumno) Parte 1b: escribe validar_forma() en tienda/alumno/verificador.py')
+    if not isinstance(item, dict) or not CLAVES.issubset(item.keys()):
+        raise ValueError('le faltan claves (producto, campo, valor, motivo)')
+
+    try:
+        producto = Producto.objects.get(nombre__iexact=item['producto'])
+    except Producto.DoesNotExist:
+        raise ValueError(f'el producto «{item["producto"]}» no existe en el catálogo')
+
+    if item['campo'] not in {c for c, _ in Sugerencia.CAMPOS}:
+        raise ValueError(f'campo desconocido «{item["campo"]}»')
+
+    try:
+        valor = Decimal(str(item['valor']))
+    except (InvalidOperation, TypeError):
+        raise ValueError(f'el valor «{item["valor"]}» no es un número')
+
+    if not valor.is_finite():
+        raise ValueError(f'el valor «{item["valor"]}» no es un número')
+
+    return producto, valor
